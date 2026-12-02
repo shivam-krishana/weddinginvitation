@@ -21,7 +21,7 @@ dependencies. Open `index.html` in a browser to preview.
 | `lantern.png` | The sky lantern, cloned and animated upward on the night bands |
 | `mandala.svg`, `pattern-bg.svg`, `floral-corner.jpg` | Earlier artwork, no longer referenced |
 | `og.jpg` | Link-preview image (built by `tools/make-og.py` — `card.jpg` + envelope letter copy) |
-| `print/` | **Print pack** — `make-print.py` (5×7 card) · `make-website-pdf.py` (full site design PDF) |
+| `print/` | **Print** — `make-functions-pdf.py` (recommended) · `make-print.py` (5×7 card) · `make-website-pdf.py` (HTML export) |
 
 ### Print pack (`print/`)
 
@@ -36,6 +36,16 @@ python3 tools/make-print.py   # needs Pillow, img2pdf
 | `invite-Shivali-Aastik-2page.pdf` | Same two pages, print-ready PDF |
 | `envelope-front.jpg` | Envelope front artwork |
 | `envelope-fold-sheet.jpg` | Cut-and-fold envelope template for a 5×7″ card |
+
+### Function PDF (`print/wedding-invitation-by-function.pdf`) — **recommended**
+
+One A4 page per celebration, jewel tones + arch paintings (designed for print, not a browser export):
+
+```bash
+python3 tools/make-functions-pdf.py
+```
+
+Pages: cover · invitation · 6 events · RSVP · closing. Hi-res JPEGs in `print/_pages/`.
 
 ### Website-style PDF (`print/wedding-invitation-website.pdf`)
 
