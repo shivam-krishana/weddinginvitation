@@ -45,7 +45,7 @@ One A4 page per celebration, jewel tones + arch paintings (designed for print, n
 python3 tools/make-functions-pdf.py
 ```
 
-Pages: cover · invitation · 6 events · RSVP · closing. Hi-res JPEGs in `print/_pages/`.
+Pages: cover · invitation · home celebrations (3) · mehndi · wedding day (Saanth + Baraat). Hi-res JPEGs in `print/_pages/`.
 
 ### Website-style PDF (`print/wedding-invitation-website.pdf`)
 
