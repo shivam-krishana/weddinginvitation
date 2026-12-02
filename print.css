@@ -1,0 +1,67 @@
+/* Print / PDF export — same jewel bands as the live site, no intro or motion */
+
+html { scroll-behavior: auto; }
+
+body.print-export .scroll-progress,
+body.print-export .scroll-hint,
+body.print-export .btn {
+  display: none !important;
+}
+
+body.print-export .reveal {
+  opacity: 1 !important;
+  transform: none !important;
+  filter: none !important;
+}
+
+body.print-export .countdown,
+body.print-export .countdown-label {
+  display: none !important;
+}
+
+body.print-export .band {
+  min-height: auto;
+  padding: 3.2rem 1.25rem 3.5rem;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+body.print-export .band--tall {
+  min-height: auto;
+}
+
+body.print-export .hero {
+  min-height: 92vh;
+  padding-top: 4rem;
+}
+
+body.print-export .band:not(.hero) {
+  margin-top: -18px;
+}
+
+body.print-export .draw {
+  stroke-dashoffset: 0 !important;
+  animation: none !important;
+}
+
+body.print-export .lantern,
+body.print-export .petals i,
+body.print-export .fireworks i {
+  animation: none !important;
+}
+
+@media print {
+  @page {
+    margin: 0;
+    size: auto;
+  }
+
+  body {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .grain {
+    opacity: 0.35;
+  }
+}
