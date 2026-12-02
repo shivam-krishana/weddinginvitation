@@ -36,9 +36,9 @@ GOLD = (227, 194, 120)
 GOLD_DEEP = (185, 143, 46)
 GOLD_BRIGHT = (255, 241, 205)
 
-ROMAN = (
-    "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X",
-)
+INNER_TOP = FRAME + 28
+INNER_BOT = H - FRAME - 28
+INNER_H = INNER_BOT - INNER_TOP
 
 
 def _font(name: str, size: int) -> ImageFont.FreeTypeFont:
@@ -150,35 +150,12 @@ def _weds_line(draw: ImageDraw.ImageDraw, y: int, cx: int, color: tuple[int, int
     draw.text((cx, y), "weds", font=_font("Cinzel-SemiBold.ttf", 36), fill=color, anchor="mm")
 
 
-def _corner_brackets(draw: ImageDraw.ImageDraw, m: int, color: tuple[int, int, int]) -> None:
-    arm = 72
-    for x0, y0, dx, dy in (
-        (m, m, 1, 1),
-        (W - m, m, -1, 1),
-        (m, H - m, 1, -1),
-        (W - m, H - m, -1, -1),
-    ):
-        draw.line([(x0, y0), (x0 + dx * arm, y0)], fill=color, width=4)
-        draw.line([(x0, y0), (x0, y0 + dy * arm)], fill=color, width=4)
-        draw.ellipse([x0 - 6, y0 - 6, x0 + 6, y0 + 6], fill=color)
-
-
-def _frame_page(page: Image.Image, page_no: int) -> Image.Image:
-    base = page.convert("RGBA")
-    layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw = ImageDraw.Draw(layer)
+def _frame_page(page: Image.Image) -> Image.Image:
+    draw = ImageDraw.Draw(page)
     m = FRAME
-    draw.rectangle([m, m, W - m, H - m], outline=(*GOLD, 220), width=4)
-    draw.rectangle([m + 16, m + 16, W - m - 16, H - m - 16], outline=(*GOLD_DEEP, 160), width=2)
-    _corner_brackets(draw, m + 8, GOLD)
-    draw.text(
-        (W // 2, H - m - 28),
-        ROMAN[page_no - 1] if 0 < page_no <= len(ROMAN) else "",
-        font=_font("Cinzel-SemiBold.ttf", 28),
-        fill=(*GOLD_DEEP, 200),
-        anchor="mm",
-    )
-    return Image.alpha_composite(base, layer).convert("RGB")
+    draw.rectangle([m, m, W - m, H - m], outline=GOLD, width=5)
+    draw.rectangle([m + 14, m + 14, W - m - 14, H - m - 14], outline=GOLD_DEEP, width=2)
+    return page
 
 
 def _paste_garland(page: Image.Image) -> None:
@@ -256,124 +233,140 @@ def _paste_arch(canvas: Image.Image, img_path: str, cx: int, top: int, width: in
     return top + height
 
 
-def _draw_palace_arch(draw: ImageDraw.ImageDraw, cx: int, base_y: int, accent: tuple[int, int, int]) -> None:
-    w, h = int(W * 0.38), int(H * 0.2)
-    left, top = cx - w, base_y - h
-    right, bottom = cx + w, base_y + int(h * 0.15)
-    draw.arc([left, top, right, bottom + h], 200, 340, fill=accent, width=8)
-    draw.arc([left + 28, top + 30, right - 28, bottom + h - 20], 205, 335, fill=accent, width=3)
-
-
-def _text_card(
-    page: Image.Image,
-    band: str,
-    top_y: int,
-    bottom_y: int,
-) -> tuple[Image.Image, tuple[int, int, int, int]]:
-    light = band in ("saffron", "ochre")
-    alpha = 55 if light else 72
-    fill = (255, 252, 245, alpha) if light else (8, 12, 28, alpha)
-    margin_x = FRAME + 56
-    box = (margin_x, top_y, W - margin_x, bottom_y)
-    layer = page.convert("RGBA")
-    card = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    cdraw = ImageDraw.Draw(card)
-    cdraw.rounded_rectangle(box, radius=36, fill=fill, outline=(*GOLD, 180), width=3)
-    merged = Image.alpha_composite(layer, card)
+def _dark_band(page: Image.Image, band: str, y0: int, y1: int) -> None:
+    _, mid, _ = BANDS[band]
+    dark = tuple(max(0, int(c * 0.48)) for c in mid)
+    layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(layer)
+    draw.rectangle([FRAME + 2, y0, W - FRAME - 2, y1], fill=(*dark, 215))
+    draw.line([(FRAME + 2, y0), (W - FRAME - 2, y0)], fill=GOLD, width=4)
+    merged = Image.alpha_composite(page.convert("RGBA"), layer)
     page.paste(merged.convert("RGB"))
-    return page, box
 
 
-def _canvas(band: str, page_no: int) -> Image.Image:
-    page = _grain(_damask(_gradient(band)))
-    page = _frame_page(page, page_no)
-    return page
+def _measure_stack(
+    draw: ImageDraw.ImageDraw,
+    items: list[tuple[str, ImageFont.FreeTypeFont, int]],
+) -> int:
+    total = 0
+    for text, font, gap in items:
+        total += _line_h(draw, text, font) + gap
+    return total - (items[-1][2] if items else 0)
 
 
-def page_cover(page_no: int = 1) -> Image.Image:
-    page = _canvas("night", page_no)
+def _draw_stack(
+    draw: ImageDraw.ImageDraw,
+    cx: int,
+    y: int,
+    items: list[tuple[str, ImageFont.FreeTypeFont, tuple[int, int, int], int]],
+) -> None:
+    for text, font, fill, gap in items:
+        draw.text((cx, y), text, font=font, fill=fill, anchor="mt")
+        y += _line_h(draw, text, font) + gap
+
+
+def _canvas(band: str) -> Image.Image:
+    page = _grain(_damask(_gradient(band), strength=20))
+    return _frame_page(page)
+
+
+def page_cover() -> Image.Image:
+    page = _canvas("night")
     accent, cream, _ = _text_palette("night")
     cx = W // 2
-    _stars(page, 56)
-    draw = ImageDraw.Draw(page)
+    _stars(page, 40)
 
+    sky_h = 0
     skyline_path = os.path.join(ROOT, "skyline.png")
     if os.path.isfile(skyline_path):
         sky = Image.open(skyline_path).convert("RGBA")
         sw = W - FRAME * 2
-        sh = int(sky.size[1] * (sw / sky.size[0]))
-        sky = sky.resize((sw, sh), Image.LANCZOS)
-        page.paste(sky, (FRAME, H - sh - FRAME - 20), sky)
+        sky_h = int(sky.size[1] * (sw / sky.size[0]))
+        sky = sky.resize((sw, sky_h), Image.LANCZOS)
+        page.paste(sky, (FRAME, H - sky_h - FRAME - 12), sky)
 
-    y = int(H * 0.14)
-    draw.text((cx, y), "Wedding Invitation", font=_font("Cinzel-SemiBold.ttf", 54), fill=accent, anchor="mt")
-    y += 72
-    draw.text((cx, y), "॥ शुभ विवाह ॥", font=_devanagari(60), fill=cream, anchor="mt")
-    y += int(H * 0.14)
-    draw.text((cx, y), "Shivali", font=_font("Cinzel-SemiBold.ttf", 128), fill=cream, anchor="mt")
-    y += 120
+    draw = ImageDraw.Draw(page)
+    content_bot = H - FRAME - sky_h - 36
+    f_title = _font("Cinzel-SemiBold.ttf", 52)
+    f_hi = _devanagari(58)
+    f_name = _font("Cinzel-SemiBold.ttf", 132)
+    f_date = _font("Cinzel-SemiBold.ttf", 48)
+    f_loc = _font("CormorantGaramond-Regular.ttf", 44)
+    items = [
+        ("Wedding Invitation", f_title, 0),
+        ("॥ शुभ विवाह ॥", f_hi, 28),
+        ("Shivali", f_name, 20),
+        ("—", _font("Cinzel-SemiBold.ttf", 36), 8),
+        ("Aastik", f_name, 36),
+        ("Saturday, 23rd January 2027", f_date, 32),
+        ("Samba · Jammu & Kashmir", f_loc, 0),
+    ]
+    block_h = _measure_stack(draw, [(t, f, g) for t, f, g in items]) + 80
+    y = INNER_TOP + max(40, (content_bot - INNER_TOP - block_h) // 2)
+    draw.text((cx, y), "Wedding Invitation", font=f_title, fill=accent, anchor="mt")
+    y += _line_h(draw, "Wedding Invitation", f_title) + 28
+    draw.text((cx, y), "॥ शुभ विवाह ॥", font=f_hi, fill=cream, anchor="mt")
+    y += _line_h(draw, "॥ शुभ विवाह ॥", f_hi) + 32
+    draw.text((cx, y), "Shivali", font=f_name, fill=cream, anchor="mt")
+    y += _line_h(draw, "Shivali", f_name) + 12
     _weds_line(draw, y, cx, accent)
-    y += 56
-    draw.text((cx, y), "Aastik", font=_font("Cinzel-SemiBold.ttf", 128), fill=cream, anchor="mt")
-    y += 140
-    _rule(draw, y, cx, 440, accent)
     y += 48
-    draw.text(
-        (cx, y),
-        "Saturday, 23rd January 2027",
-        font=_font("Cinzel-SemiBold.ttf", 50),
-        fill=cream,
-        anchor="mt",
-    )
-    y += 64
-    draw.text(
-        (cx, y),
-        "Samba · Jammu & Kashmir",
-        font=_font("CormorantGaramond-Regular.ttf", 46),
-        fill=accent,
-        anchor="mt",
-    )
+    draw.text((cx, y), "Aastik", font=f_name, fill=cream, anchor="mt")
+    y += _line_h(draw, "Aastik", f_name) + 32
+    _rule(draw, y, cx, 420, accent)
+    y += 44
+    draw.text((cx, y), "Saturday, 23rd January 2027", font=f_date, fill=cream, anchor="mt")
+    y += _line_h(draw, "Saturday, 23rd January 2027", f_date) + 20
+    draw.text((cx, y), "Samba · Jammu & Kashmir", font=f_loc, fill=accent, anchor="mt")
     return page
 
 
-def page_invitation(page_no: int = 2) -> Image.Image:
-    page = _canvas("saffron", page_no)
+def page_invitation() -> Image.Image:
+    page = _canvas("saffron")
     _paste_garland(page)
     cx = W // 2
     accent, _, body = _text_palette("saffron")
-    art_bottom = _paste_arch(page, "art-couple.jpg", cx, FRAME + int(H * 0.06), int(W * 0.5))
-    card_top = art_bottom + 36
-    card_bot = H - FRAME - 100
-    page, box = _text_card(page, "saffron", card_top, card_bot)
+    art_h = int(INNER_H * 0.44)
+    art_w = int(W * 0.62)
+    art_bottom = _paste_arch(page, "art-couple.jpg", cx, INNER_TOP, art_w)
+    band_top = art_bottom + 20
+    _dark_band(page, "saffron", band_top, INNER_BOT)
+
     draw = ImageDraw.Draw(page)
-    y = card_top + 44
-    draw.text((cx, y), "Invitation", font=_font("Cinzel-SemiBold.ttf", 50), fill=accent, anchor="mt")
-    y += 72
-    draw.text(
-        (cx, y),
-        "There are moments in life too joyful to celebrate alone.",
-        font=_font("CormorantGaramond-Regular.ttf", 46),
-        fill=body,
-        anchor="mt",
-    )
-    y += 68
-    margin = box[2] - box[0] - 80
+    margin = W - 2 * FRAME - 140
+    f_body = _font("CormorantGaramond-Regular.ttf", 42)
+    f_names = _font("GreatVibes-Regular.ttf", 104)
+    lead = "There are moments in life too joyful to celebrate alone."
     para = (
         "With hearts full of happiness and gratitude, our family requests the honour "
         "of your presence and your affectionate blessings on the auspicious occasion "
         "of the marriage of"
     )
-    f_body = _font("CormorantGaramond-Regular.ttf", 40)
-    for line in _wrap(draw, para, f_body, margin):
-        draw.text((cx, y), line, font=f_body, fill=body, anchor="mt")
-        y += _line_h(draw, line, f_body) + 10
-    y += 8
-    draw.text((cx, y), "Shivali  &  Aastik", font=_font("GreatVibes-Regular.ttf", 100), fill=accent, anchor="mt")
-    y += 108
     tail = (
         "as they begin their journey together, surrounded by the love of those "
         "dearest to them."
     )
+    lines = [lead] + _wrap(draw, para, f_body, margin) + ["Shivali  &  Aastik"] + _wrap(draw, tail, f_body, margin)
+    heights = [_line_h(draw, "Invitation", _font("Cinzel-SemiBold.ttf", 52)) + 36]
+    heights[0] += _line_h(draw, lead, f_body) + 14
+    for line in _wrap(draw, para, f_body, margin):
+        heights.append(_line_h(draw, line, f_body) + 8)
+    heights.append(_line_h(draw, "Shivali", f_names) + 16)
+    for line in _wrap(draw, tail, f_body, margin):
+        heights.append(_line_h(draw, line, f_body) + 8)
+    block = sum(heights)
+    y = band_top + max(36, (INNER_BOT - band_top - block) // 2)
+
+    draw.text((cx, y), "Invitation", font=_font("Cinzel-SemiBold.ttf", 52), fill=accent, anchor="mt")
+    y += 56
+    draw.text((cx, y), lead, font=f_body, fill=body, anchor="mt")
+    y += _line_h(draw, lead, f_body) + 16
+    for line in _wrap(draw, para, f_body, margin):
+        draw.text((cx, y), line, font=f_body, fill=body, anchor="mt")
+        y += _line_h(draw, line, f_body) + 10
+    y += 12
+    draw.text((cx, y), "Shivali  &  Aastik", font=f_names, fill=accent, anchor="mt")
+    y += _line_h(draw, "Shivali", f_names) + 16
     for line in _wrap(draw, tail, f_body, margin):
         draw.text((cx, y), line, font=f_body, fill=body, anchor="mt")
         y += _line_h(draw, line, f_body) + 10
@@ -386,114 +379,112 @@ def page_event(
     title: str,
     time: str,
     venue: str,
-    page_no: int,
     art: str | None = None,
 ) -> Image.Image:
-    page = _canvas(band, page_no)
-    if band == "saffron":
-        _paste_garland(page)
+    page = _canvas(band)
     cx = W // 2
     accent, cream, body = _text_palette(band)
-    draw = ImageDraw.Draw(page)
+    f_when = _font("Cinzel-SemiBold.ttf", 40)
+    f_title = _font("Cinzel-SemiBold.ttf", 96 if not art else 88)
+    f_time = _font("CormorantGaramond-Regular.ttf", 52)
+    f_venue = _font("CormorantGaramond-Regular.ttf", 46)
+    margin = W - 2 * FRAME - 120
 
-    top = FRAME + int(H * 0.05)
     if art:
-        art_bottom = _paste_arch(page, art, cx, top, int(W * 0.54))
-        card_top = art_bottom + 28
+        art_w = int(W * 0.66)
+        art_bottom = _paste_arch(page, art, cx, INNER_TOP, art_w)
+        band_top = art_bottom + 16
+        _dark_band(page, band, band_top, INNER_BOT)
+        zone_top, zone_bot = band_top, INNER_BOT
     else:
-        _draw_palace_arch(draw, cx, int(H * 0.3), accent)
-        card_top = int(H * 0.34)
+        zone_top, zone_bot = INNER_TOP, INNER_BOT
 
-    card_bot = H - FRAME - 96
-    page, box = _text_card(page, band, card_top, card_bot)
     draw = ImageDraw.Draw(page)
-    y = card_top + 40
-    draw.text((cx, y), "On the following occasion", font=_font("Cinzel-SemiBold.ttf", 34), fill=accent, anchor="mt")
-    y += 58
-    draw.text((cx, y), when, font=_font("Cinzel-SemiBold.ttf", 36), fill=accent, anchor="mt")
-    y += 64
-    draw.text((cx, y), title, font=_font("Cinzel-SemiBold.ttf", 86), fill=cream, anchor="mt")
-    y += _line_h(draw, title, _font("Cinzel-SemiBold.ttf", 86)) + 20
-    _rule(draw, y, cx, min(400, (box[2] - box[0]) // 2 - 20), accent)
-    y += 44
-    draw.text((cx, y), time, font=_font("CormorantGaramond-Regular.ttf", 50), fill=body, anchor="mt")
-    y += 68
-    margin = box[2] - box[0] - 72
-    f_venue = _font("CormorantGaramond-Regular.ttf", 44)
-    for line in _wrap(draw, venue, f_venue, margin):
+    venue_lines = _wrap(draw, venue, f_venue, margin)
+    block_h = (
+        _line_h(draw, when, f_when)
+        + 20
+        + _line_h(draw, title, f_title)
+        + 24
+        + 56
+        + _line_h(draw, time, f_time)
+        + 28
+    )
+    for line in venue_lines:
+        block_h += _line_h(draw, line, f_venue) + 10
+    y = zone_top + max(48, (zone_bot - zone_top - block_h) // 2)
+
+    draw.text((cx, y), when, font=f_when, fill=accent, anchor="mt")
+    y += _line_h(draw, when, f_when) + 20
+    draw.text((cx, y), title, font=f_title, fill=cream, anchor="mt")
+    y += _line_h(draw, title, f_title) + 24
+    _rule(draw, y, cx, 440, accent)
+    y += 48
+    draw.text((cx, y), time, font=f_time, fill=body, anchor="mt")
+    y += _line_h(draw, time, f_time) + 28
+    for line in venue_lines:
         draw.text((cx, y), line, font=f_venue, fill=body, anchor="mt")
-        y += _line_h(draw, line, f_venue) + 8
+        y += _line_h(draw, line, f_venue) + 10
     return page
 
 
-def page_rsvp(page_no: int = 9) -> Image.Image:
-    page = _canvas("plum", page_no)
+def page_rsvp() -> Image.Image:
+    page = _canvas("plum")
     cx = W // 2
     accent, cream, body = _text_palette("plum")
+    _dark_band(page, "plum", INNER_TOP + int(INNER_H * 0.12), INNER_BOT)
     draw = ImageDraw.Draw(page)
-    _draw_palace_arch(draw, cx, int(H * 0.26), accent)
-    card_top = int(H * 0.28)
-    page, box = _text_card(page, "plum", card_top, H - FRAME - 90)
-    draw = ImageDraw.Draw(page)
-    y = card_top + 50
-    draw.text((cx, y), "We would be delighted", font=_font("Cinzel-SemiBold.ttf", 42), fill=accent, anchor="mt")
+
+    f_kicker = _font("Cinzel-SemiBold.ttf", 44)
+    f_rsvp = _font("Cinzel-SemiBold.ttf", 100)
+    f_body = _font("CormorantGaramond-Regular.ttf", 50)
+    items = [
+        ("We would be delighted to hear from you", f_kicker, 36),
+        ("Please R.S.V.P.", f_rsvp, 48),
+        ("Kindly respond via WhatsApp or phone.", f_body, 28),
+        ("Your blessings and company mean the world to us.", f_body, 0),
+    ]
+    block = _measure_stack(draw, items) + 56
+    y0 = INNER_TOP + int(INNER_H * 0.12)
+    y = y0 + max(60, (INNER_BOT - y0 - block) // 2)
+
+    draw.text((cx, y), "We would be delighted to hear from you", font=f_kicker, fill=accent, anchor="mt")
+    y += _line_h(draw, "We", f_kicker) + 36
+    draw.text((cx, y), "Please R.S.V.P.", font=f_rsvp, fill=cream, anchor="mt")
+    y += _line_h(draw, "Please", f_rsvp) + 40
+    _rule(draw, y, cx, 400, accent)
     y += 52
-    draw.text((cx, y), "to hear from you", font=_font("Cinzel-SemiBold.ttf", 42), fill=accent, anchor="mt")
-    y += 88
-    draw.text((cx, y), "Please R.S.V.P.", font=_font("Cinzel-SemiBold.ttf", 92), fill=cream, anchor="mt")
-    y += 130
-    _rule(draw, y, cx, 380, accent)
-    y += 52
-    draw.text(
-        (cx, y),
-        "Kindly respond via WhatsApp or phone.",
-        font=_font("CormorantGaramond-Regular.ttf", 48),
-        fill=body,
-        anchor="mt",
-    )
-    y += 76
-    draw.text(
-        (cx, y),
-        "Your blessings and company mean the world to us.",
-        font=_font("CormorantGaramond-Regular.ttf", 44),
-        fill=body,
-        anchor="mt",
-    )
+    draw.text((cx, y), "Kindly respond via WhatsApp or phone.", font=f_body, fill=body, anchor="mt")
+    y += _line_h(draw, "Kindly", f_body) + 28
+    draw.text((cx, y), "Your blessings and company mean the world to us.", font=f_body, fill=body, anchor="mt")
     return page
 
 
-def page_closing(page_no: int = 10) -> Image.Image:
-    page = _canvas("night", page_no)
+def page_closing() -> Image.Image:
+    page = _canvas("night")
     cx = W // 2
     accent, cream, _ = _text_palette("night")
-    _stars(page, 36)
+    _stars(page, 28)
     draw = ImageDraw.Draw(page)
-    dy = int(H * 0.32)
-    # Diya (from site footer, simplified)
+
+    mid = (INNER_TOP + INNER_BOT) // 2
+    dy = mid - 120
     draw.polygon([(cx, dy - 50), (cx + 34, dy + 36), (cx - 34, dy + 36)], fill=GOLD)
     draw.polygon([(cx, dy - 28), (cx + 18, dy + 18), (cx - 18, dy + 18)], fill=(255, 220, 140))
     draw.ellipse([cx - 130, dy + 50, cx + 130, dy + 118], fill=(168, 100, 36), outline=GOLD, width=5)
     draw.rectangle([cx - 150, dy + 44, cx + 150, dy + 56], fill=(140, 85, 32), outline=GOLD, width=2)
 
-    card_top = int(H * 0.48)
-    page, _ = _text_card(page, "night", card_top, H - FRAME - 90)
-    draw = ImageDraw.Draw(page)
-    draw.text((cx, card_top + 48), "With compliments from", font=_font("Cinzel-SemiBold.ttf", 48), fill=accent, anchor="mt")
-    draw.text(
-        (cx, card_top + 120),
-        "Near & Dear Ones",
-        font=_font("GreatVibes-Regular.ttf", 112),
-        fill=cream,
-        anchor="mt",
-    )
-    _rule(draw, card_top + 220, cx, 360, accent)
-    draw.text(
-        (cx, card_top + 264),
-        "Shivali  &  Aastik",
-        font=_font("GreatVibes-Regular.ttf", 76),
-        fill=accent,
-        anchor="mt",
-    )
+    f_kicker = _font("Cinzel-SemiBold.ttf", 50)
+    f_names = _font("GreatVibes-Regular.ttf", 116)
+    f_pair = _font("GreatVibes-Regular.ttf", 80)
+    y = dy + 150
+    draw.text((cx, y), "With compliments from", font=f_kicker, fill=accent, anchor="mt")
+    y += _line_h(draw, "With", f_kicker) + 28
+    draw.text((cx, y), "Near & Dear Ones", font=f_names, fill=cream, anchor="mt")
+    y += _line_h(draw, "Near", f_names) + 36
+    _rule(draw, y, cx, 380, accent)
+    y += 48
+    draw.text((cx, y), "Shivali  &  Aastik", font=f_pair, fill=accent, anchor="mt")
     return page
 
 
@@ -503,8 +494,8 @@ def main() -> None:
     os.makedirs(tmp_dir, exist_ok=True)
 
     specs = [
-        ("01-cover.jpg", lambda: page_cover(1)),
-        ("02-invitation.jpg", lambda: page_invitation(2)),
+        ("01-cover.jpg", page_cover),
+        ("02-invitation.jpg", page_invitation),
         (
             "03-ramayan-path.jpg",
             lambda: page_event(
@@ -513,7 +504,6 @@ def main() -> None:
                 "Ramayan Path",
                 "9:00 am onwards",
                 "At our residence — Gurah Jattan, Ghagwal, Samba, J&K",
-                3,
             ),
         ),
         (
@@ -524,7 +514,6 @@ def main() -> None:
                 "Satsang",
                 "11:00 am – 3:00 pm",
                 "At our residence — Gurah Jattan, Ghagwal, Samba, J&K",
-                4,
                 "art-satsang.jpg",
             ),
         ),
@@ -536,7 +525,6 @@ def main() -> None:
                 "Lunch",
                 "2:00 pm onwards",
                 "At our residence — Gurah Jattan, Ghagwal, Samba, J&K",
-                5,
             ),
         ),
         (
@@ -547,7 +535,6 @@ def main() -> None:
                 "Mehndi & Sangeet",
                 "12:00 pm – 4:00 pm",
                 "Shivam RK Resort — Ghagwal, Samba, J&K",
-                6,
                 "art-mehndi.jpg",
             ),
         ),
@@ -559,7 +546,6 @@ def main() -> None:
                 "Saanth",
                 "5:00 pm",
                 "At our residence — Gurah Jattan, Ghagwal, Samba, J&K",
-                7,
             ),
         ),
         (
@@ -570,12 +556,11 @@ def main() -> None:
                 "Baraat",
                 "8:00 pm onwards",
                 "Ramada Plaza by Wyndham — Vijaypur, Samba, Jammu & Kashmir",
-                8,
                 "art-baraat.jpg",
             ),
         ),
-        ("09-rsvp.jpg", lambda: page_rsvp(9)),
-        ("10-closing.jpg", lambda: page_closing(10)),
+        ("09-rsvp.jpg", page_rsvp),
+        ("10-closing.jpg", page_closing),
     ]
 
     paths: list[str] = []
